@@ -7,10 +7,13 @@ export function SideNav({
   tab,
   onChange,
   unread = 0,
+  hidden = [],
 }: {
   tab: Tab;
   onChange: (t: Tab) => void;
   unread?: number;
+  /** Tabs an admin has hidden from participants (lcp_portal_sections). */
+  hidden?: Tab[];
 }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sparrow-rule bg-white px-4 py-5 md:flex">
@@ -19,7 +22,7 @@ export function SideNav({
       </div>
 
       <nav className="mt-6 flex flex-1 flex-col gap-1">
-        {TABS.map((t) => {
+        {TABS.filter((t) => !hidden.includes(t.key)).map((t) => {
           const active = t.key === tab;
           return (
             <button

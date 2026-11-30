@@ -19,18 +19,21 @@ export function BottomNav({
   tab,
   onChange,
   unread = 0,
+  hidden = [],
   className = '',
 }: {
   tab: Tab;
   onChange: (t: Tab) => void;
   unread?: number;
+  /** Tabs an admin has hidden from participants (lcp_portal_sections). */
+  hidden?: Tab[];
   className?: string;
 }) {
   return (
     <nav
       className={`sticky bottom-0 z-10 flex border-t border-sparrow-rule bg-white pb-[env(safe-area-inset-bottom)] ${className}`}
     >
-      {TABS.map((t) => {
+      {TABS.filter((t) => !hidden.includes(t.key)).map((t) => {
         const active = t.key === tab;
         return (
           <button

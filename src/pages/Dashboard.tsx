@@ -42,6 +42,8 @@ import { SideNav } from '@/components/SideNav';
 import { GuidedTour, useGuidedTour } from '@/components/GuidedTour';
 import { AccountView } from '@/pages/AccountView';
 import { PushPrompt } from '@/components/PushPrompt';
+import { IntakeCard } from '@/components/IntakeCard';
+import { getIntakeItems, getSectionVisibility, type IntakeItem, type SectionVisibility } from '@/lib/intake';
 
 type DetailView =
   | { type: 'event'; event: LcpEvent }
@@ -65,13 +67,17 @@ export function Dashboard() {
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [goalResponses, setGoalResponses] = useState<GoalResponse[]>([]);
+  const [intakeItems, setIntakeItems] = useState<IntakeItem[]>([]);
+  // Admin-controlled "show to participants" switches (migration 0238). Until
+  // they load (or if 0238 isn't applied) everything shows, as before.
+  const [vis, setVis] = useState<SectionVisibility>({ curriculum: true, encouragement: true, homework_goals: true, perks: true, calendar: true });
 
   const familyId = family?.id;
   const currentSessionNumber = family?.current_session_number ?? 1;
 
   const reload = useCallback(async () => {
     if (!familyId) return;
-    const [sess, hw, res, comps, ev, msg, vo, red, gl, gr] = await Promise.all([
+    const [sess, hw, res, comps, ev, msg, vo, red, gl, gr, intake, visibility] = await Promise.all([
       getCurrentSession(currentSessionNumber),
       getHomework(familyId),
       getSessionResources(currentSessionNumber),
@@ -82,6 +88,8 @@ export function Dashboard() {
       getRedemptions(familyId),
       getGoals(familyId),
       getGoalResponses(familyId),
+      getIntakeItems(familyId),
+      getSectionVisibility(),
     ]);
     setSession(sess);
     setHomework(hw);
@@ -93,20 +101,30 @@ export function Dashboard() {
     setRedemptions(red);
     setGoals(gl);
     setGoalResponses(gr);
+    setIntakeItems(intake);
+    setVis(visibility);
     setLoading(false);
   }, [familyId, currentSessionNumber]);
 
   useEffect(() => { void reload(); }, [reload]);
 
+  // Coming back from a SignWell tab: refresh so a finished form shows Done.
+  useEffect(() => {
+    if (!familyId) return;
+    const onFocus = () => { void getIntakeItems(familyId).then(setIntakeItems); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [familyId]);
+
   // Build the sorted, unified weekly items list.
   const weekItems = useMemo((): WeekItem[] => {
     const completedIds = new Set(completions.map((c) => c.resource_id));
-    const resItems: WeekItem[] = resources.map((r) => ({
+    const resItems: WeekItem[] = (vis.curriculum ? resources : []).map((r) => ({
       kind: 'resource',
       data: r,
       done: completedIds.has(r.id),
     }));
-    const hwItems: WeekItem[] = homework.map((h) => ({
+    const hwItems: WeekItem[] = (vis.homework_goals ? homework : []).map((h) => ({
       kind: 'homework',
       data: h,
       done: h.status === 'complete',
@@ -118,7 +136,7 @@ export function Dashboard() {
         (a.kind === 'resource' ? a.data.sort_order : a.data.sort_order + 1000) -
         (b.kind === 'resource' ? b.data.sort_order : b.data.sort_order + 1000),
     );
-  }, [resources, homework, completions]);
+  }, [resources, homework, completions, vis.curriculum, vis.homework_goals]);
 
   // Unread message count for badge.
   const unread = messages.filter(
@@ -126,6 +144,13 @@ export function Dashboard() {
   ).length;
 
   if (!family) return null;
+  const hiddenTabs: Tab[] = [
+    ...(!vis.homework_goals ? (['goals'] as Tab[]) : []),
+    ...(!vis.curriculum ? (['roadmap'] as Tab[]) : []),
+    ...(!vis.calendar ? (['calendar'] as Tab[]) : []),
+    ...(!vis.perks ? (['rewards'] as Tab[]) : []),
+  ];
+  const shownTab: Tab = hiddenTabs.includes(tab) ? 'home' : tab;
   const firstName = family.display_name.split(' ')[0];
   const unitName = session?.unit?.name ?? null;
   const unitNumber = session?.unit?.phase?.number ?? null;
@@ -140,7 +165,7 @@ export function Dashboard() {
   if (detail?.type === 'event') {
     return (
       <div className="min-h-screen bg-white md:flex">
-        <SideNav tab={tab} onChange={setTab} unread={unread} />
+        <SideNav tab={shownTab} onChange={setTab} unread={unread} hidden={hiddenTabs} />
         <div className="mx-auto w-full max-w-phone md:max-w-2xl">
           <EventDetail
             event={detail.event}
@@ -158,7 +183,7 @@ export function Dashboard() {
     if (item) {
       return (
         <div className="min-h-screen bg-white md:flex">
-          <SideNav tab={tab} onChange={setTab} unread={unread} />
+          <SideNav tab={shownTab} onChange={setTab} unread={unread} hidden={hiddenTabs} />
           <div className="mx-auto flex w-full max-w-phone flex-col md:max-w-2xl">
             <ItemDetail
               item={item}
@@ -182,7 +207,7 @@ export function Dashboard() {
       {!tourOpen && <PushPrompt onEnabled={() => void refreshFamily()} />}
 
       <div className="md:flex md:flex-1">
-      <SideNav tab={tab} onChange={setTab} unread={unread} />
+      <SideNav tab={shownTab} onChange={setTab} unread={unread} hidden={hiddenTabs} />
 
       <div className="mx-auto flex min-h-screen w-full max-w-phone flex-col md:mx-0 md:max-w-none md:flex-1">
         {/* Mobile header */}
@@ -203,13 +228,13 @@ export function Dashboard() {
         <main className="flex flex-1 flex-col overflow-hidden">
           {loading ? (
             <p className="p-8 text-center text-sm text-sparrow-gray">Loading your dashboard…</p>
-          ) : tab === 'home' ? (
+          ) : shownTab === 'home' ? (
             <div className="flex-1 overflow-y-auto p-4 md:p-8">
               <div className="mx-auto w-full max-w-3xl space-y-4">
                 {/* Greeting */}
                 <div>
                   <h1 className="font-serif text-2xl font-semibold">Hi, {firstName} 👋</h1>
-                  {unitName && (
+                  {vis.curriculum && unitName && (
                     <p className="mt-0.5 text-sm text-sparrow-gray">
                       {unitNumber != null ? `Unit ${unitNumber} · ` : ''}
                       {unitName}
@@ -218,7 +243,7 @@ export function Dashboard() {
                 </div>
 
                 {/* Pre-session encouragement card */}
-                {session?.unit?.encouragement_text && (
+                {vis.encouragement && session?.unit?.encouragement_text && (
                   <div className="rounded-xl border border-sparrow-green/30 bg-sparrow-green/5 p-4">
                     <p className="mb-1 text-xs font-medium uppercase tracking-wide text-sparrow-green">
                       A note before group
@@ -229,6 +254,8 @@ export function Dashboard() {
                   </div>
                 )}
 
+                <IntakeCard items={intakeItems} />
+
                 {/* This week's items */}
                 <WeekItems
                   items={weekItems}
@@ -236,15 +263,17 @@ export function Dashboard() {
                 />
 
                 {/* This week's meetings */}
-                <MeetingsSection
-                  events={events}
-                  onEventTap={(ev) => setDetail({ type: 'event', event: ev })}
-                />
+                {vis.calendar && (
+                  <MeetingsSection
+                    events={events}
+                    onEventTap={(ev) => setDetail({ type: 'event', event: ev })}
+                  />
+                )}
 
                 <MissionFooter />
               </div>
             </div>
-          ) : tab === 'messages' ? (
+          ) : shownTab === 'messages' ? (
             <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-1 flex-col overflow-hidden">
               <MessagesView
                 familyId={family.id}
@@ -254,7 +283,7 @@ export function Dashboard() {
                 onChange={() => { void reload(); setMessageDraft(''); }}
               />
             </div>
-          ) : tab === 'rewards' ? (
+          ) : shownTab === 'rewards' ? (
             <div className="flex-1 overflow-y-auto p-4 md:p-8">
               <div className="mx-auto w-full max-w-3xl">
                 <RewardsView
@@ -266,7 +295,7 @@ export function Dashboard() {
                 <MissionFooter />
               </div>
             </div>
-          ) : tab === 'goals' ? (
+          ) : shownTab === 'goals' ? (
             <div className="flex-1 overflow-y-auto p-4 md:p-8">
               <div className="mx-auto w-full max-w-3xl">
                 <GoalsView
@@ -278,21 +307,21 @@ export function Dashboard() {
                 <MissionFooter />
               </div>
             </div>
-          ) : tab === 'roadmap' ? (
+          ) : shownTab === 'roadmap' ? (
             <div className="flex-1 overflow-y-auto p-4 md:p-8">
               <div className="mx-auto w-full max-w-3xl">
                 <RoadmapView currentSession={currentSessionNumber} familyId={family.id} />
                 <MissionFooter />
               </div>
             </div>
-          ) : tab === 'calendar' ? (
+          ) : shownTab === 'calendar' ? (
             <div className="flex-1 overflow-y-auto p-4 md:p-8">
               <div className="mx-auto w-full max-w-3xl">
                 <CalendarView />
                 <MissionFooter />
               </div>
             </div>
-          ) : tab === 'settings' ? (
+          ) : shownTab === 'settings' ? (
             <AccountView
               family={family}
               onChanged={() => void refreshFamily()}
@@ -302,7 +331,7 @@ export function Dashboard() {
           ) : null}
         </main>
 
-        <BottomNav tab={tab} onChange={(t) => { setDetail(null); setTab(t); }} unread={unread} className="md:hidden" />
+        <BottomNav tab={shownTab} onChange={(t) => { setDetail(null); setTab(t); }} unread={unread} hidden={hiddenTabs} className="md:hidden" />
       </div>
       </div>
     </div>
