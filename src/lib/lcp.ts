@@ -181,14 +181,17 @@ export async function sendMessage(
   imageUrl?: string,
   replyToId?: string,
 ): Promise<void> {
-  await supabase.from('lcp_messages').insert({
+  const { data } = await supabase.from('lcp_messages').insert({
     family_id: familyId,
     sender_kind: 'family',
     body,
     ...(voice ? { voice_url: voice.url, voice_duration: voice.duration } : {}),
     ...(imageUrl ? { image_url: imageUrl } : {}),
     ...(replyToId ? { reply_to_id: replyToId } : {}),
-  });
+  }).select('id').single();
+  // Phone notification to LCP staff (staff portal message-push function, migration 0264).
+  // Never blocks sending; does nothing until that function is deployed.
+  if (data?.id) void supabase.functions.invoke('message-push', { body: { kind: 'lcp_family', messageId: data.id } }).catch(() => undefined);
 }
 
 export async function uploadLcpVoice(blob: Blob, familyId: string): Promise<{ url: string }> {
