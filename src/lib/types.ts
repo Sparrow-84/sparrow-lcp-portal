@@ -40,7 +40,7 @@ export interface Homework {
   status: HomeworkStatus;
   submission_text: string | null;
   submitted_at: string | null;
-  // Added by migration 0040 — null-safe until Byron runs it
+  // Added by migration 0040 — null-safe until the Systems Admin runs it
   locked: boolean;
   sort_order: number;
 }
@@ -53,7 +53,7 @@ export interface Resource {
   title: string;
   drive_url: string | null;
   created_at: string;
-  // Added by migration 0040 — null until Byron runs it
+  // Added by migration 0040 — null until the Systems Admin runs it
   content: string | null;
   response_prompt: string | null;
   due_date: string | null;
@@ -116,11 +116,11 @@ export interface Message {
   body: string;
   created_at: string;
   read_at: string | null;
-  // Added by migration 0053 — null-safe until Byron runs it
+  // Added by migration 0053 — null-safe until the Systems Admin runs it
   voice_url: string | null;
   voice_duration: number | null;
   image_url: string | null;
-  // Added by migration 0054 — null-safe until Byron runs it
+  // Added by migration 0054 — null-safe until the Systems Admin runs it
   reply_to_id: string | null;
   edited_at: string | null;
 }
