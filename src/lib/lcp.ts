@@ -238,7 +238,7 @@ export async function getRedemptions(familyId: string): Promise<Redemption[]> {
   return (data as Redemption[]) ?? [];
 }
 
-/** Participant requests a $25 gift card for 3 vouchers; Shelly fulfills it staff-side. */
+/** Participant requests a $25 gift card for 3 vouchers; LCP staff fulfill it staff-side. */
 export async function requestRedemption(familyId: string): Promise<void> {
   await supabase
     .from('lcp_redemptions')
