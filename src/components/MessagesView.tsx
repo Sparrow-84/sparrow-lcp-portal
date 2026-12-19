@@ -9,6 +9,7 @@ import { timeLabel, dayLabel } from '@/lib/format';
 import { VoiceRecorder } from '@/components/chat/VoiceRecorder';
 import { VoiceMessagePlayer } from '@/components/chat/VoiceMessagePlayer';
 import { ImagePicker } from '@/components/chat/ImagePicker';
+import { useEdgeBounce } from '@/hooks/useEdgeBounce';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -73,6 +74,10 @@ export function MessagesView({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  // Phones: the screen gives a little at the top/bottom edge, like iPhone Messages.
+  const sectionRef = useRef<HTMLElement>(null);
+  useEdgeBounce(sectionRef);
 
   // Keep local messages in sync when parent refreshes
   useEffect(() => { setMessages(initialMessages); }, [initialMessages]);
@@ -195,7 +200,7 @@ export function MessagesView({
   }
 
   return (
-    <section className="flex h-full min-w-0 flex-col">
+    <section ref={sectionRef} className="flex h-full min-w-0 flex-col">
       <div className="border-b border-sparrow-rule px-4 py-3">
         <h2 className="font-serif text-lg font-semibold">Messages</h2>
         <p className="text-xs text-sparrow-gray">Your LifeChange team is on the other side.</p>
